@@ -36,6 +36,7 @@ import java.util.Set;
  */
 public class HvncCommand implements ExecUnitCommand, ShellcodeCommand {
 
+  private static final int MAX_FRAMES = 10;
   private static final String SHELLCODE_RESOURCE = "/command-hvnc.shellcode";
   private final AgentInfo agentInfo;
   private final HvncConfiguration hvncConfiguration;
@@ -140,12 +141,23 @@ public class HvncCommand implements ExecUnitCommand, ShellcodeCommand {
     } catch (CharacterCodingException error) {
       throw new SerializationException("HVNC output must be valid UTF-8.", error);
     }
-    // Separate frames with newlines so the accumulated output is parseable.
-    if (previousResult != null) {
-      editor.appendTextResult("output", "\n" + text);
-    } else {
-      editor.appendTextResult("output", text);
-    }
+    final String newText = text;
+    editor.updateTextResult("output", prev -> {
+      String accumulated = (prev != null && !prev.isEmpty()) ? prev + "\n" + newText : newText;
+      String[] lines = accumulated.split("\n");
+      if (lines.length <= MAX_FRAMES) return accumulated;
+      int lastFull = -1;
+      for (int i = lines.length - 1; i >= 0; i--) {
+        if (lines[i].contains("\"t\":\"full\"")) { lastFull = i; break; }
+      }
+      int start = lastFull >= 0 ? lastFull : lines.length - MAX_FRAMES;
+      StringBuilder sb = new StringBuilder();
+      for (int i = start; i < lines.length; i++) {
+        if (sb.length() > 0) sb.append("\n");
+        sb.append(lines[i]);
+      }
+      return sb.toString();
+    });
     editor.commit();
   }
 

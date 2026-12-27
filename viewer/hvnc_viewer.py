@@ -314,7 +314,7 @@ function stopHVNC() {
 }
 
 // Start polling
-pollInterval = setInterval(poll, 300);
+pollInterval = setInterval(poll, 1500);
 poll();
 </script>
 </body></html>"""

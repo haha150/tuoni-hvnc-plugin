@@ -356,6 +356,8 @@ namespace HvncCommandExecUnit
 
         public volatile bool StopRequested;
         public volatile IntPtr LastClickedHwnd;
+        public int ForcedFullFrames;
+        public int LastFullAt;
     }
 
     // ----------------------------------------------------------------
@@ -467,7 +469,8 @@ namespace HvncCommandExecUnit
             pipe.sendResult(Encoding.UTF8.GetBytes(statusJson));
 
             // Give the launched process time to initialize
-            Native.Sleep(1500);
+            Native.Sleep(3000);
+            session.LastFullAt = Environment.TickCount;
 
             // Capture loop
             while (!session.StopRequested)
@@ -485,7 +488,7 @@ namespace HvncCommandExecUnit
                 {
                     // Capture errors are non-fatal; try again next frame
                 }
-                Native.Sleep(100); // ~10 fps
+                Native.Sleep(300); // ~3 fps
             }
         }
 
@@ -593,9 +596,13 @@ namespace HvncCommandExecUnit
                         return null;
 
                     // Determine full vs diff
+                    int now = Environment.TickCount;
                     bool isFullFrame = session.PrevPixels == null ||
                                        session.PrevWidth != width ||
-                                       session.PrevHeight != height;
+                                       session.PrevHeight != height ||
+                                       (now - session.LastFullAt) >= 5000 ||
+                                       session.ForcedFullFrames > 0;
+                    if (session.ForcedFullFrames > 0) session.ForcedFullFrames--;
 
                     int tilesX = (width + tileSize - 1) / tileSize;
                     int tilesY = (height + tileSize - 1) / tileSize;
@@ -691,6 +698,7 @@ namespace HvncCommandExecUnit
                     session.PrevWidth = width;
                     session.PrevHeight = height;
                     session.FrameCount++;
+                    if (isFullFrame) session.LastFullAt = Environment.TickCount;
 
                     if (tileEntries.Count == 0)
                         return null;
@@ -759,7 +767,6 @@ namespace HvncCommandExecUnit
             });
             t.IsBackground = true;
             t.Start();
-            t.Join(5000); // Don't block callback forever
         }
 
         // ----------------------------------------------------------------
@@ -877,6 +884,7 @@ namespace HvncCommandExecUnit
                             {
                                 Native.PostMessageW(targetWnd, Native.WM_CONTEXTMENU, targetWnd, screenLp);
                             }
+                            session.ForcedFullFrames = 3;
                         }
                         else if (button == "middle")
                         {

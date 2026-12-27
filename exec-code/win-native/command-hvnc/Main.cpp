@@ -949,6 +949,18 @@ void cleanupDesktop(HvncSession& session) {
  * DLL entry point
  * ══════════════════════════════════════════════════════════════════════ */
 
+static DWORD WINAPI mouseThreadProcOwned(LPVOID param) {
+    DWORD ret = mouseThreadProc(param);
+    delete reinterpret_cast<MouseParams*>(param);
+    return ret;
+}
+
+static DWORD WINAPI keyThreadProcOwned(LPVOID param) {
+    DWORD ret = keyThreadProc(param);
+    delete reinterpret_cast<KeyParams*>(param);
+    return ret;
+}
+
 extern "C" __declspec(dllexport) void __cdecl start(const char* pipeName) {
     try {
         if (!pipeName || !*pipeName) return;
@@ -963,39 +975,35 @@ extern "C" __declspec(dllexport) void __cdecl start(const char* pipeName) {
             std::string type = jsonStr(json, "type");
 
             if (type == "mouse") {
-                MouseParams mp;
-                mp.hDesktop = session.hDesktop;
-                mp.x = jsonInt(json, "x");
-                mp.y = jsonInt(json, "y");
-                mp.button = jsonStr(json, "button");
-                if (mp.button.empty()) mp.button = "left";
-                mp.action = jsonStr(json, "action");
-                if (mp.action.empty()) mp.action = "click";
-                mp.scrollDelta = jsonInt(json, "scroll_delta");
-                mp.sx = jsonInt(json, "sx");
-                mp.sy = jsonInt(json, "sy");
-                mp.lastClickedHwnd = &session.lastClickedHwnd;
-                mp.forcedFullFrames = &session.forcedFullFrames;
-                HANDLE hThread = CreateThread(NULL, 0, mouseThreadProc, &mp, 0, NULL);
-                if (hThread) {
-                    WaitForSingleObject(hThread, 5000);
-                    CloseHandle(hThread);
-                }
+                MouseParams* mp = new MouseParams();
+                mp->hDesktop = session.hDesktop;
+                mp->x = jsonInt(json, "x");
+                mp->y = jsonInt(json, "y");
+                mp->button = jsonStr(json, "button");
+                if (mp->button.empty()) mp->button = "left";
+                mp->action = jsonStr(json, "action");
+                if (mp->action.empty()) mp->action = "click";
+                mp->scrollDelta = jsonInt(json, "scroll_delta");
+                mp->sx = jsonInt(json, "sx");
+                mp->sy = jsonInt(json, "sy");
+                mp->lastClickedHwnd = &session.lastClickedHwnd;
+                mp->forcedFullFrames = &session.forcedFullFrames;
+                HANDLE hThread = CreateThread(NULL, 0, mouseThreadProcOwned, mp, 0, NULL);
+                if (hThread) CloseHandle(hThread);
+                else delete mp;
             } else if (type == "key") {
-                KeyParams kp;
-                kp.hDesktop = session.hDesktop;
-                kp.vkCode = jsonInt(json, "vk_code");
-                kp.modifiers = jsonInt(json, "modifiers");
-                kp.action = jsonStr(json, "action");
-                if (kp.action.empty()) kp.action = "press";
-                kp.unicodeChar = jsonStr(json, "char");
-                kp.desktopName = session.desktopName;
-                kp.lastClickedHwnd = &session.lastClickedHwnd;
-                HANDLE hThread = CreateThread(NULL, 0, keyThreadProc, &kp, 0, NULL);
-                if (hThread) {
-                    WaitForSingleObject(hThread, 5000);
-                    CloseHandle(hThread);
-                }
+                KeyParams* kp = new KeyParams();
+                kp->hDesktop = session.hDesktop;
+                kp->vkCode = jsonInt(json, "vk_code");
+                kp->modifiers = jsonInt(json, "modifiers");
+                kp->action = jsonStr(json, "action");
+                if (kp->action.empty()) kp->action = "press";
+                kp->unicodeChar = jsonStr(json, "char");
+                kp->desktopName = session.desktopName;
+                kp->lastClickedHwnd = &session.lastClickedHwnd;
+                HANDLE hThread = CreateThread(NULL, 0, keyThreadProcOwned, kp, 0, NULL);
+                if (hThread) CloseHandle(hThread);
+                else delete kp;
             } else if (type == "launch") {
                 std::string cmd = jsonStr(json, "cmd");
                 if (!cmd.empty())
@@ -1190,7 +1198,7 @@ extern "C" __declspec(dllexport) void __cdecl start(const char* pipeName) {
                     break; /* pipe broken */
                 }
 
-                Sleep(100); /* ~10 fps */
+                Sleep(300); /* ~3 fps — fast enough for interaction, slow enough for delivery */
             }
 
             success = true;

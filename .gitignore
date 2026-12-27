@@ -32,6 +32,6 @@ build/
 *.class
 .agents/
 .claude/
-docs/
+docs/*.md
 AGENTS.md
 CLAUDE.md

@@ -167,9 +167,9 @@ async function renderTile(tile) {
   try {
     const compressed = Uint8Array.from(atob(tile.d), c => c.charCodeAt(0));
     let raw;
-    // Try decompressing — the data has a zlib header (0x78) so use DecompressionStream
+    // C# DeflateStream produces raw deflate (RFC 1951, no zlib header)
     try {
-      const ds = new DecompressionStream('deflate');
+      const ds = new DecompressionStream('deflate-raw');
       const writer = ds.writable.getWriter();
       writer.write(compressed);
       writer.close();
@@ -185,12 +185,11 @@ async function renderTile(tile) {
       let off = 0;
       for (const c of chunks) { raw.set(c, off); off += c.length; }
     } catch {
-      // If decompression fails, try raw inflate (strip 2-byte zlib header)
+      // Fallback: try zlib format (with header)
       try {
-        const stripped = compressed.slice(2);
-        const ds = new DecompressionStream('raw');
+        const ds = new DecompressionStream('deflate');
         const writer = ds.writable.getWriter();
-        writer.write(stripped);
+        writer.write(compressed);
         writer.close();
         const reader = ds.readable.getReader();
         const chunks = [];
@@ -239,16 +238,16 @@ function getCanvasPos(e) {
 
 const BUTTON_MAP = {0: 'left', 1: 'middle', 2: 'right'};
 
-canvas.addEventListener('mousedown', e => {
+canvas.addEventListener('click', e => {
   e.preventDefault();
   const pos = getCanvasPos(e);
-  api('POST', '/update', {type: 'mouse', x: pos.x, y: pos.y, button: BUTTON_MAP[e.button] || 'left', action: 'down'});
+  api('POST', '/update', {type: 'mouse', x: pos.x, y: pos.y, button: BUTTON_MAP[e.button] || 'left', action: 'click'});
 });
 
-canvas.addEventListener('mouseup', e => {
+canvas.addEventListener('auxclick', e => {
   e.preventDefault();
   const pos = getCanvasPos(e);
-  api('POST', '/update', {type: 'mouse', x: pos.x, y: pos.y, button: BUTTON_MAP[e.button] || 'left', action: 'up'});
+  api('POST', '/update', {type: 'mouse', x: pos.x, y: pos.y, button: BUTTON_MAP[e.button] || 'middle', action: 'click'});
 });
 
 canvas.addEventListener('mousemove', e => {
@@ -268,19 +267,12 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   e.preventDefault();
-  const update = {type: 'key', action: 'down'};
-  if (e.key.length === 1) update.char = e.key;
-  else update.vk_code = mapVK(e);
-  api('POST', '/update', update);
-});
-
-document.addEventListener('keyup', e => {
-  if (e.target.tagName === 'INPUT') return;
-  e.preventDefault();
-  const update = {type: 'key', action: 'up'};
-  if (e.key.length === 1) update.char = e.key;
-  else update.vk_code = mapVK(e);
-  api('POST', '/update', update);
+  if (e.key.length === 1) {
+    api('POST', '/update', {type: 'key', char: e.key});
+  } else {
+    const vk = mapVK(e);
+    if (vk) api('POST', '/update', {type: 'key', vk_code: vk, action: 'press'});
+  }
 });
 
 function mapVK(e) {

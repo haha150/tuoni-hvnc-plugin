@@ -2,12 +2,17 @@
 
 Hidden VNC (hVNC) command plugin that creates a hidden Windows desktop and streams
 the screen back to the operator via dirty-rectangle tile compression. Supports
-mouse click/move/drag/scroll, keyboard input, and launching processes on the
-hidden desktop.
+mouse click/move/drag/scroll, keyboard input, launching processes on the hidden
+desktop, and interactive desktop icon interaction.
+
+![HVNC Demo](docs/hvnc_demo.gif)
 
 ## Features
 
 - **Hidden Desktop**: Creates an isolated Windows desktop invisible to the target user
+- **Desktop Background**: Captures the real desktop wallpaper and icons as the background layer
+- **Taskbar Display**: Captures and renders the real Windows taskbar at the bottom of every frame
+- **Desktop Icon Interaction**: Double-click desktop icons to launch apps; single-click to select; queries the real desktop's SysListView32 for accurate icon positions
 - **Dirty-Rect Streaming**: Only changed screen tiles are sent each frame, minimizing bandwidth
 - **Deflate Compression**: Tiles are deflate-compressed and base64-encoded for transport
 - **Mouse Injection**: Click, double-click, right-click, scroll, drag, and move
@@ -16,6 +21,7 @@ hidden desktop.
 - **Shell Integration**: Win key opens Start menu, Win+E opens Explorer, Win+R opens Run dialog
 - **Menu Support**: Popup menu detection and proper item selection via MN_SELECTITEM
 - **Caption Buttons**: DPI-aware close/minimize/maximize button detection
+- **Interactive Viewer**: Standalone Python web UI with real-time canvas rendering and input forwarding
 
 ## Supported Platforms
 
@@ -191,6 +197,72 @@ and runs `tuoni server restart`. Use `PLUGIN_DIR=/path/to/plugins` or
 | `exec-code/win-native/command-hvnc/Main.cpp` | Native Windows (C++) HVNC implementation |
 | `exec-code/linux/command-hvnc/Main.cpp` | Linux stub (returns "Windows only" error) |
 | `viewer/hvnc_viewer.py` | Standalone web-based interactive HVNC viewer |
+
+## Known Limitations
+
+### Windows 11 Shell on Hidden Desktops
+
+On Windows 11 (Build 22631+), `CreateDesktopW` hidden desktops do not get a fully
+initialized shell. When `explorer.exe` is launched on a hidden desktop, it does
+**not** create `Progman`, `Shell_TrayWnd`, or `WorkerW` windows on that desktop.
+This is because Windows 11's shell is UWP/XAML-based and tightly coupled to the
+primary desktop via COM registration.
+
+**Impact**: The taskbar and desktop icons shown in HVNC are visual captures from
+the real desktop (via `PrintWindow`). They are displayed accurately but have
+limited interactivity:
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Desktop wallpaper + icons | ✅ Displayed | Captured from real `Progman` window |
+| Taskbar | ✅ Displayed | Captured from real `Shell_TrayWnd` |
+| Double-click desktop icons | ✅ Works | Queries `SysListView32` for icon position, launches on hidden desktop |
+| Single-click desktop icons | ⚠️ Partial | Forwards to real `SysListView32` (selection highlight on real desktop) |
+| Right-click desktop context menu | ⚠️ Partial | Forwards to real `SHELLDLL_DefView`; menu appears on real desktop |
+| Taskbar interaction | ⚠️ Partial | Clicks forwarded to real `Shell_TrayWnd`; affects real desktop |
+| Start menu | ❌ Not available | UWP `StartMenuExperienceHost` doesn't launch on hidden desktops |
+| Application menu bars (File/Edit) | ⚠️ Partial | Non-client area clicks need `WM_NCLBUTTONDOWN` handling |
+| App windows (Notepad, Edge, cmd, etc.) | ✅ Full | Full interaction — click, type, scroll, drag, resize, close |
+
+### Other Limitations
+
+- **Resolution**: Fixed to the target's primary monitor resolution
+- **Multi-monitor**: Only the primary monitor is captured
+- **DPI scaling**: Not fully handled for high-DPI displays
+- **Alpha channel**: Windows GDI bitmaps have alpha=0; forced to 255 in capture code
+- **Frame rate**: Limited by agent callback interval and Tuoni API throughput
+
+## Future Improvements
+
+1. **Full shell on hidden desktop**: Investigate COM registration manipulation or
+   `ShellExperienceHost.exe` / `sihost.exe` launching to get a real shell on the
+   hidden desktop. This would enable native Start menu, taskbar, and desktop
+   right-click functionality.
+
+2. **Application menu bar clicks**: Add `WM_NCLBUTTONDOWN`/`WM_NCLBUTTONUP` handling
+   for `HTMENU` hit-test results to enable File/Edit/View menu interaction.
+
+3. **Desktop right-click context menu**: Use `TrackPopupMenu` on the hidden desktop
+   thread to show a real shell context menu, or create a custom popup with common
+   desktop actions (New Folder, Open Terminal, Refresh, etc.).
+
+4. **Multi-monitor support**: Enumerate monitors with `EnumDisplayMonitors` and
+   allow the operator to select which monitor to capture.
+
+5. **Resolution scaling**: Allow the operator to request a specific output resolution,
+   with server-side scaling of the captured frames.
+
+6. **Clipboard sync**: Bridge clipboard content between the hidden desktop and the
+   operator's machine for copy/paste operations.
+
+7. **File transfer integration**: Drag-and-drop file upload/download between the
+   operator viewer and the hidden desktop.
+
+8. **Performance**: JPEG/WebP tile compression for lower bandwidth usage; adaptive
+   frame rate based on activity level; partial frame updates instead of full redraws.
+
+9. **Window management toolbar**: Add a viewer-side window list showing all windows
+   on the hidden desktop with quick-switch, minimize, and close buttons.
 
 ## License
 

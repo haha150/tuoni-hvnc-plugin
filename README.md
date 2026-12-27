@@ -107,7 +107,15 @@ While the HVNC session is running, send updates to inject input:
 ```json
 {
   "type": "launch",
-  "cmd": "notepad.exe"
+  "path": "notepad.exe"
+}
+```
+
+### Stop Session
+
+```json
+{
+  "type": "stop"
 }
 ```
 
@@ -144,8 +152,23 @@ A standalone web-based viewer is included for interacting with the HVNC session:
 python3 viewer/hvnc_viewer.py --tuoni https://your-tuoni:8443 --port 8888
 ```
 
+| Option | Default | Description |
+| --- | --- | --- |
+| `--tuoni` | `https://localhost:8443` | Tuoni server URL |
+| `--user` | `tuoni` | Tuoni username |
+| `--pass` | `tuoni123` | Tuoni password |
+| `--agent` | auto-detect | Agent GUID (finds first agent with an active HVNC command) |
+| `--cmd` | auto-detect | HVNC command ID (finds first ONGOING HVNC command) |
+| `--port` | `8888` | Local HTTP port for the viewer UI |
+
 The viewer auto-detects an active HVNC command, sets agent sleep to 0, and opens a
-canvas UI at `http://localhost:8888` with mouse/keyboard forwarding and app launch.
+canvas UI at `http://localhost:<port>` with mouse/keyboard forwarding and app launch.
+
+The viewer toolbar provides:
+- **Launch App** button — opens a prompt to launch any executable on the hidden desktop
+- **Win** button — sends the Windows key to open the Start menu
+- **Enter** button — sends the Enter key
+- **Stop** button — stops the HVNC session and cleans up the hidden desktop
 
 ## Build
 
